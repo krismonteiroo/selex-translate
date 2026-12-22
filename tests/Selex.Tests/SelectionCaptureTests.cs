@@ -179,6 +179,116 @@ public sealed class SelectionCaptureTests
     }
 
     [Fact]
+    public async Task CaptureAsync_StandardApp_WhenCtrlCDoesNotCopy_RetriesWithCtrlInsert()
+    {
+        var uia = new FakeUiAutomationReader(null);
+        var fg = new FakeForegroundInspector(new ForegroundWindowInfo("Code", "Chrome_WidgetWin_1"));
+        var initial = ClipboardSnapshot.FromText("original");
+        var clipboard = new FakeClipboardAccess(initial);
+        var keys = new FakeKeystrokeSender
+        {
+            OnSendCopy = shortcut =>
+            {
+                if (shortcut == CopyShortcut.CtrlInsert)
+                {
+                    clipboard.PollTexts.Enqueue("from webview");
+                }
+            },
+        };
+        var capture = new SelectionCapture(uia, fg, clipboard, keys, new NoOpDelayProvider());
+
+        var result = await capture.CaptureAsync();
+
+        Assert.True(result.HasText);
+        Assert.Equal("from webview", result.Text);
+        Assert.Equal([CopyShortcut.CtrlC, CopyShortcut.CtrlInsert], keys.SentShortcuts);
+        Assert.Equal(1, clipboard.RestoreCalls);
+        Assert.Equal(initial, clipboard.CurrentSnapshot);
+    }
+
+    [Fact]
+    public async Task CaptureAsync_TerminalWindow_WhenNothingSelected_NeverFallsBackToCtrlC()
+    {
+        var uia = new FakeUiAutomationReader(null);
+        var fg = new FakeForegroundInspector(new ForegroundWindowInfo("WindowsTerminal", "CASCADIA_HOSTING_WINDOW_CLASS"));
+        var initial = ClipboardSnapshot.FromText("keep");
+        var clipboard = new FakeClipboardAccess(initial);
+        var keys = new FakeKeystrokeSender();
+        var capture = new SelectionCapture(uia, fg, clipboard, keys, new NoOpDelayProvider());
+
+        var result = await capture.CaptureAsync();
+
+        Assert.False(result.HasText);
+        Assert.Equal([CopyShortcut.CtrlShiftC], keys.SentShortcuts);
+        Assert.DoesNotContain(CopyShortcut.CtrlC, keys.SentShortcuts);
+        Assert.Equal(initial, clipboard.CurrentSnapshot);
+    }
+
+    [Fact]
+    public async Task CaptureAsync_WhenCopyReturnsWhitespace_RetriesWithCtrlInsert()
+    {
+        var uia = new FakeUiAutomationReader(null);
+        var fg = new FakeForegroundInspector(new ForegroundWindowInfo("Code", "Chrome_WidgetWin_1"));
+        var initial = ClipboardSnapshot.FromText("original");
+        var clipboard = new FakeClipboardAccess(initial);
+        var keys = new FakeKeystrokeSender
+        {
+            OnSendCopy = shortcut =>
+            {
+                clipboard.PollTexts.Enqueue(shortcut == CopyShortcut.CtrlC ? "   \r\n" : "real word");
+            },
+        };
+        var capture = new SelectionCapture(uia, fg, clipboard, keys, new NoOpDelayProvider());
+
+        var result = await capture.CaptureAsync();
+
+        Assert.True(result.HasText);
+        Assert.Equal("real word", result.Text);
+        Assert.Equal([CopyShortcut.CtrlC, CopyShortcut.CtrlInsert], keys.SentShortcuts);
+        Assert.Equal(initial, clipboard.CurrentSnapshot);
+    }
+
+    [Fact]
+    public async Task CaptureAsync_WhenCopyFailsButExternalAutoCopyWasRecent_UsesOriginalSnapshot()
+    {
+        var uia = new FakeUiAutomationReader(null);
+        var fg = new FakeForegroundInspector(new ForegroundWindowInfo("Code", "Chrome_WidgetWin_1"));
+        var initial = ClipboardSnapshot.FromText("auto copied sentence");
+        var clipboard = new FakeClipboardAccess(initial);
+        var keys = new FakeKeystrokeSender();
+        var capture = new SelectionCapture(
+            uia, fg, clipboard, keys, new NoOpDelayProvider(),
+            hasRecentExternalCopy: () => true);
+
+        var result = await capture.CaptureAsync();
+
+        Assert.True(result.HasText);
+        Assert.Equal("auto copied sentence", result.Text);
+        Assert.Equal(SelectionSource.RecentClipboard, result.Source);
+        Assert.Equal(1, clipboard.RestoreCalls);
+        Assert.Equal(initial, clipboard.CurrentSnapshot);
+    }
+
+    [Fact]
+    public async Task CaptureAsync_WhenCopyFailsAndClipboardIsStale_ReturnsEmpty()
+    {
+        var uia = new FakeUiAutomationReader(null);
+        var fg = new FakeForegroundInspector(new ForegroundWindowInfo("Code", "Chrome_WidgetWin_1"));
+        var initial = ClipboardSnapshot.FromText("stale secret from earlier");
+        var clipboard = new FakeClipboardAccess(initial);
+        var keys = new FakeKeystrokeSender();
+        var capture = new SelectionCapture(
+            uia, fg, clipboard, keys, new NoOpDelayProvider(),
+            hasRecentExternalCopy: () => false);
+
+        var result = await capture.CaptureAsync();
+
+        Assert.False(result.HasText);
+        Assert.Equal(SelectionSource.None, result.Source);
+        Assert.Equal(initial, clipboard.CurrentSnapshot);
+    }
+
+    [Fact]
     public async Task CaptureAsync_WhenNothingSelected_ReturnsEmptyAndRestoresClipboard()
     {
         var uia = new FakeUiAutomationReader(null);

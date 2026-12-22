@@ -7,6 +7,18 @@ namespace Selex.App.Platform;
 internal static class NativeMethods
 {
     internal const int WmHotkey = 0x0312;
+    internal const int WmClipboardUpdate = 0x031D;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool AddClipboardFormatListener(IntPtr hwnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    internal static extern uint GetClipboardSequenceNumber();
 
     internal const uint InputKeyboard = 1;
     internal const uint KeyeventfKeyup = 0x0002;
@@ -16,6 +28,7 @@ internal static class NativeMethods
     internal const ushort VkMenu = 0x12; // Alt
     internal const ushort VkLWin = 0x5B;
     internal const ushort VkRWin = 0x5C;
+    internal const ushort VkInsert = 0x2D;
     internal const ushort VkC = 0x43;
 
     [DllImport("user32.dll", SetLastError = true)]
@@ -40,6 +53,11 @@ internal static class NativeMethods
 
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    [DllImport("user32.dll")]
+    internal static extern uint MapVirtualKey(uint uCode, uint uMapType);
+
+    internal const uint MapvkVkToVsc = 0x00;
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

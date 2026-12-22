@@ -11,10 +11,20 @@ namespace Selex.App.Platform;
 internal sealed class Win32ClipboardAccess : IClipboardAccess
 {
     private readonly Control _staInvoker;
+    private readonly object _seqGate = new();
+    private readonly Queue<uint> _selfSequences = new();
 
     public Win32ClipboardAccess(Control staInvoker)
     {
         _staInvoker = staInvoker;
+    }
+
+    public bool IsSelfSequence(uint sequenceNumber)
+    {
+        lock (_seqGate)
+        {
+            return _selfSequences.Contains(sequenceNumber);
+        }
     }
 
     public ClipboardSnapshot CaptureSnapshot() => InvokeOnSta(() =>
@@ -50,6 +60,7 @@ internal sealed class Win32ClipboardAccess : IClipboardAccess
         RetryClipboard(() =>
         {
             Clipboard.SetText(text, TextDataFormat.UnicodeText);
+            RecordSelfSequence();
             return true;
         }, false);
     });
@@ -87,9 +98,26 @@ internal sealed class Win32ClipboardAccess : IClipboardAccess
                 Clipboard.Clear();
             }
 
+            RecordSelfSequence();
             return true;
         }, false);
     });
+
+    private void RecordSelfSequence()
+    {
+        var seq = NativeMethods.GetClipboardSequenceNumber();
+        lock (_seqGate)
+        {
+            if (!_selfSequences.Contains(seq))
+            {
+                _selfSequences.Enqueue(seq);
+                while (_selfSequences.Count > 12)
+                {
+                    _selfSequences.Dequeue();
+                }
+            }
+        }
+    }
 
     private T InvokeOnSta<T>(Func<T> action)
     {
@@ -114,7 +142,7 @@ internal sealed class Win32ClipboardAccess : IClipboardAccess
 
     private static T RetryClipboard<T>(Func<T> action, T fallback)
     {
-        for (var attempt = 0; attempt < 3; attempt++)
+        for (var attempt = 0; attempt < 6; attempt++)
         {
             try
             {
@@ -122,7 +150,7 @@ internal sealed class Win32ClipboardAccess : IClipboardAccess
             }
             catch (ExternalException)
             {
-                Thread.Sleep(15);
+                Thread.Sleep(20);
             }
             catch (ThreadStateException)
             {

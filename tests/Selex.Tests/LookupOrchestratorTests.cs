@@ -64,6 +64,7 @@ public sealed class LookupOrchestratorTests
             PopupHeight = 260,
             PopupZoomPercent = 95,
             AutoScrollToAnswer = true,
+            AutoScrollOffsetPx = -40,
         };
         var capture = new FakeSelectionCapture(_ => Task.FromResult(SelectionResult.From("break a leg", SelectionSource.UiAutomation)));
         var screen = new FakeCursorScreenProvider(new ScreenPoint(500, 400), new ScreenRect(0, 0, 1920, 1040));
@@ -81,6 +82,7 @@ public sealed class LookupOrchestratorTests
         Assert.Equal(TranslationEngine.GoogleTranslate, req.Engine);
         Assert.Equal("pt", req.TargetLanguage);
         Assert.True(req.AutoScroll);
+        Assert.Equal(-40, req.AutoScrollOffsetPx);
     }
 
     [Fact]

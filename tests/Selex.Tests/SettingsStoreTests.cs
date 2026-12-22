@@ -35,8 +35,9 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal("Alt+Z", settings.Hotkey);
         Assert.Equal(360, settings.PopupWidth);
         Assert.Equal(240, settings.PopupHeight);
-        Assert.Equal(90, settings.PopupZoomPercent);
+        Assert.Equal(75, settings.PopupZoomPercent);
         Assert.True(settings.AutoScrollToAnswer);
+        Assert.Equal(0, settings.AutoScrollOffsetPx);
         Assert.True(settings.CloseOnClickOutside);
         Assert.True(settings.CloseOnEscape);
         Assert.False(settings.StartWithWindows);
@@ -53,6 +54,7 @@ public sealed class SettingsStoreTests : IDisposable
             PopupWidth = 9999,
             PopupHeight = 10,
             PopupZoomPercent = 300,
+            AutoScrollOffsetPx = 9999,
         };
 
         var normalized = raw.Normalize();
@@ -63,6 +65,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(SelexSettings.MaxPopupWidth, normalized.PopupWidth);
         Assert.Equal(SelexSettings.MinPopupHeight, normalized.PopupHeight);
         Assert.Equal(SelexSettings.MaxZoomPercent, normalized.PopupZoomPercent);
+        Assert.Equal(SelexSettings.MaxScrollOffsetPx, normalized.AutoScrollOffsetPx);
     }
 
     [Fact]
@@ -73,6 +76,7 @@ public sealed class SettingsStoreTests : IDisposable
             PopupWidth = 50,
             PopupHeight = 5000,
             PopupZoomPercent = 5,
+            AutoScrollOffsetPx = -9999,
             TargetLanguage = "auto", // target cannot be auto-detect
         };
 
@@ -81,6 +85,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(SelexSettings.MinPopupWidth, normalized.PopupWidth);
         Assert.Equal(SelexSettings.MaxPopupHeight, normalized.PopupHeight);
         Assert.Equal(SelexSettings.MinZoomPercent, normalized.PopupZoomPercent);
+        Assert.Equal(SelexSettings.MinScrollOffsetPx, normalized.AutoScrollOffsetPx);
         Assert.Equal("pt", normalized.TargetLanguage);
     }
 
@@ -98,6 +103,7 @@ public sealed class SettingsStoreTests : IDisposable
             PopupHeight = 300,
             PopupZoomPercent = 100,
             AutoScrollToAnswer = false,
+            AutoScrollOffsetPx = 120,
             CloseOnClickOutside = false,
             CloseOnEscape = true,
             StartWithWindows = true,
@@ -136,5 +142,24 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(SelexSettings.MaxPopupWidth, loaded.PopupWidth);
         Assert.Equal("Alt+Z", loaded.Hotkey);
+    }
+
+    [Fact]
+    public void SaveAndLoad_PreservesYandexProviderAndNonPortugueseTarget()
+    {
+        var store = new SettingsStore(_settingsPath);
+        var settings = new SelexSettings
+        {
+            Engine = TranslationEngine.YandexTranslate,
+            SourceLanguage = "ja",
+            TargetLanguage = "en",
+        };
+
+        store.Save(settings);
+        var loaded = store.Load();
+
+        Assert.Equal(TranslationEngine.YandexTranslate, loaded.Engine);
+        Assert.Equal("ja", loaded.SourceLanguage);
+        Assert.Equal("en", loaded.TargetLanguage);
     }
 }

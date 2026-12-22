@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -17,6 +18,7 @@ internal sealed class PopupForm : Form, IPopupPresenter
     private readonly Panel _header;
     private readonly Label _titleLabel;
     private readonly Button _pinButton;
+    private readonly Button _optionsButton;
     private readonly Button _openButton;
     private readonly Button _closeButton;
     private readonly WebView2 _webView;
@@ -26,7 +28,12 @@ internal sealed class PopupForm : Form, IPopupPresenter
     private bool _webViewReady;
     private bool _allowDispose;
     private bool _isPinned;
+    private bool _previewMode;
     private PopupRequest? _currentRequest;
+
+    public event EventHandler? OptionsRequested;
+
+    public bool IsPreviewOpen => _previewMode && Visible;
 
     public PopupForm()
     {
@@ -63,6 +70,16 @@ internal sealed class PopupForm : Form, IPopupPresenter
         _closeButton = CreateHeaderButton("×", "Close (Esc)", 24);
         _closeButton.Click += (_, _) => HidePopup();
 
+        _optionsButton = CreateHeaderButton("⚙", "Options", 24);
+        _optionsButton.Click += (_, _) =>
+        {
+            if (!_isPinned && !_previewMode)
+            {
+                HidePopup();
+            }
+            OptionsRequested?.Invoke(this, EventArgs.Empty);
+        };
+
         _openButton = CreateHeaderButton("↗", "Open in default browser", 24);
         _openButton.Click += (_, _) => OpenCurrentInBrowser();
 
@@ -72,6 +89,7 @@ internal sealed class PopupForm : Form, IPopupPresenter
         _header.Controls.Add(_titleLabel);
         _header.Controls.Add(_pinButton);
         _header.Controls.Add(_openButton);
+        _header.Controls.Add(_optionsButton);
         _header.Controls.Add(_closeButton);
 
         var bodyHost = new Panel
@@ -97,7 +115,7 @@ internal sealed class PopupForm : Form, IPopupPresenter
         };
         _webView.KeyDown += (_, e) =>
         {
-            if (e.KeyCode == Keys.Escape && (_currentRequest?.CloseOnEscape ?? true))
+            if (e.KeyCode == Keys.Escape && !_previewMode && (_currentRequest?.CloseOnEscape ?? true))
             {
                 e.SuppressKeyPress = true;
                 HidePopup();
@@ -112,7 +130,7 @@ internal sealed class PopupForm : Form, IPopupPresenter
 
         KeyDown += (_, e) =>
         {
-            if (e.KeyCode == Keys.Escape && (_currentRequest?.CloseOnEscape ?? true))
+            if (e.KeyCode == Keys.Escape && !_previewMode && (_currentRequest?.CloseOnEscape ?? true))
             {
                 e.SuppressKeyPress = true;
                 HidePopup();
@@ -121,7 +139,7 @@ internal sealed class PopupForm : Form, IPopupPresenter
 
         Deactivate += (_, _) =>
         {
-            if (!_isPinned && (_currentRequest?.CloseOnClickOutside ?? true))
+            if (!_isPinned && !_previewMode && (_currentRequest?.CloseOnClickOutside ?? true))
             {
                 HidePopup();
             }
@@ -161,7 +179,7 @@ internal sealed class PopupForm : Form, IPopupPresenter
             {
                 try
                 {
-                    await ShowTranslationCoreAsync(request, cancellationToken).ConfigureAwait(true);
+                    await ShowTranslationCoreAsync(request, preview: false, activate: true, cancellationToken).ConfigureAwait(true);
                     tcs.SetResult();
                 }
                 catch (Exception ex)
@@ -173,7 +191,39 @@ internal sealed class PopupForm : Form, IPopupPresenter
             return;
         }
 
-        await ShowTranslationCoreAsync(request, cancellationToken).ConfigureAwait(true);
+        await ShowTranslationCoreAsync(request, preview: false, activate: true, cancellationToken).ConfigureAwait(true);
+    }
+
+    public Task ShowPreviewAsync(PopupRequest request) =>
+        ShowTranslationCoreAsync(request, preview: true, activate: false, CancellationToken.None);
+
+    public async Task UpdatePreviewAsync(PopupRequest request, bool reloadPage)
+    {
+        if (!_previewMode)
+        {
+            return;
+        }
+
+        if (reloadPage || _currentRequest?.Url != request.Url)
+        {
+            await ShowTranslationCoreAsync(request, preview: true, activate: false, CancellationToken.None)
+                .ConfigureAwait(true);
+            return;
+        }
+
+        _currentRequest = request;
+        SetBounds(request.Bounds.Left, request.Bounds.Top, request.Bounds.Width, request.Bounds.Height);
+        if (_webViewReady)
+        {
+            _webView.ZoomFactor = request.ZoomFactor;
+            await ApplyScrollNowAsync(request).ConfigureAwait(true);
+        }
+    }
+
+    public void HidePreview()
+    {
+        _previewMode = false;
+        HidePopup();
     }
 
     public void DisposeForExit()
@@ -186,14 +236,25 @@ internal sealed class PopupForm : Form, IPopupPresenter
         }
     }
 
-    private async Task ShowTranslationCoreAsync(PopupRequest request, CancellationToken cancellationToken)
+    private async Task ShowTranslationCoreAsync(
+        PopupRequest request,
+        bool preview,
+        bool activate,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        _previewMode = preview;
         _currentRequest = request;
 
-        _titleLabel.Text = request.Engine == TranslationEngine.DeepL
-            ? "Selex — DeepL"
-            : "Selex — Google Translate";
+        var providerTitle = request.Engine switch
+        {
+            TranslationEngine.DeepL => "DeepL",
+            TranslationEngine.YandexTranslate => "Yandex Translate",
+            _ => "Google Translate",
+        };
+        _titleLabel.Text = preview
+            ? $"Selex Preview — {providerTitle}"
+            : $"Selex — {providerTitle}";
 
         SetBounds(request.Bounds.Left, request.Bounds.Top, request.Bounds.Width, request.Bounds.Height);
         if (!Visible)
@@ -202,7 +263,10 @@ internal sealed class PopupForm : Form, IPopupPresenter
         }
 
         BringToFront();
-        Activate();
+        if (activate)
+        {
+            Activate();
+        }
 
         try
         {
@@ -213,10 +277,16 @@ internal sealed class PopupForm : Form, IPopupPresenter
 
             var targetUri = new Uri(request.Url);
             if (request.Engine == TranslationEngine.DeepL &&
+                _webView.CoreWebView2 is not null &&
                 _webView.Source is not null &&
-                string.Equals(_webView.Source.Host, targetUri.Host, StringComparison.OrdinalIgnoreCase))
+                string.Equals(_webView.Source.Host, targetUri.Host, StringComparison.OrdinalIgnoreCase) &&
+                _webView.Source.AbsolutePath.StartsWith("/en/translator", StringComparison.OrdinalIgnoreCase))
             {
-                _webView.Source = targetUri;
+                // Update the fragment via JS so DeepL's client-side router always reloads the new text.
+                var fragmentLiteral = JsonSerializer.Serialize(targetUri.Fragment);
+                await _webView.CoreWebView2
+                    .ExecuteScriptAsync($"window.location.hash = {fragmentLiteral};")
+                    .ConfigureAwait(true);
                 await InjectScriptsAsync(request).ConfigureAwait(true);
             }
             else
@@ -226,6 +296,7 @@ internal sealed class PopupForm : Form, IPopupPresenter
         }
         catch (Exception ex)
         {
+            DiagnosticLog.Write($"popup-error type={ex.GetType().Name} msg={ex.Message}");
             _webView.Visible = false;
             _statusLabel.Visible = true;
             _statusLabel.Text = $"WebView2 error:\n{ex.Message}\n\nClick ↗ to open in your browser.";
@@ -269,6 +340,7 @@ internal sealed class PopupForm : Form, IPopupPresenter
                 try
                 {
                     if (string.Equals(e.TryGetWebMessageAsString(), "close", StringComparison.Ordinal) &&
+                        !_previewMode &&
                         (_currentRequest?.CloseOnEscape ?? true))
                     {
                         HidePopup();
@@ -282,6 +354,11 @@ internal sealed class PopupForm : Form, IPopupPresenter
 
             core.NavigationCompleted += async (_, e) =>
             {
+                if (_currentRequest is not null)
+                {
+                    LogNavigationMeta(core.Source, e.IsSuccess);
+                }
+
                 if (!e.IsSuccess || _currentRequest is null)
                 {
                     return;
@@ -318,7 +395,8 @@ internal sealed class PopupForm : Form, IPopupPresenter
             var scrollScript = AutoScrollScript.Build(
                 request.Engine,
                 request.TargetLanguage,
-                request.AutoScroll);
+                request.AutoScroll,
+                request.AutoScrollOffsetPx);
 
             if (!string.IsNullOrEmpty(scrollScript))
             {
@@ -329,6 +407,46 @@ internal sealed class PopupForm : Form, IPopupPresenter
         {
             // Non-fatal: the unmodified page remains visible and usable.
         }
+    }
+
+    private async Task ApplyScrollNowAsync(PopupRequest request)
+    {
+        if (!_webViewReady || _webView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var script = AutoScrollScript.BuildScrollNow(
+                request.Engine,
+                request.TargetLanguage,
+                request.AutoScroll,
+                request.AutoScrollOffsetPx);
+            await _webView.CoreWebView2.ExecuteScriptAsync(script).ConfigureAwait(true);
+        }
+        catch
+        {
+            // Non-fatal during live preview drag.
+        }
+    }
+
+    private static void LogNavigationMeta(string? source, bool isSuccess)
+    {
+        if (string.IsNullOrWhiteSpace(source) || !Uri.TryCreate(source, UriKind.Absolute, out var uri))
+        {
+            return;
+        }
+
+        // Privacy-safe: log only host, path, and language-pair metadata — never the translated text.
+        var fragPrefix = string.Empty;
+        if (!string.IsNullOrEmpty(uri.Fragment))
+        {
+            var parts = uri.Fragment.TrimStart('#').Split('/');
+            fragPrefix = parts.Length >= 2 ? $"{parts[0]}/{parts[1]}" : $"len={uri.Fragment.Length}";
+        }
+
+        DiagnosticLog.Write($"nav ok={isSuccess} host={uri.Host} path={uri.AbsolutePath} hash={fragPrefix}");
     }
 
     private void HidePopup()
@@ -365,7 +483,7 @@ internal sealed class PopupForm : Form, IPopupPresenter
                 FileName = _currentRequest.Url,
                 UseShellExecute = true,
             });
-            if (!_isPinned)
+            if (!_isPinned && !_previewMode)
             {
                 HidePopup();
             }

@@ -4,6 +4,7 @@ public enum CopyShortcut
 {
     CtrlC,
     CtrlShiftC,
+    CtrlInsert,
 }
 
 public enum SelectionSource
@@ -11,6 +12,7 @@ public enum SelectionSource
     None,
     UiAutomation,
     ClipboardCopy,
+    RecentClipboard,
 }
 
 public sealed record SelectionResult(string Text, SelectionSource Source)
@@ -62,7 +64,8 @@ public sealed record PopupRequest(
     string TargetLanguage,
     bool AutoScroll,
     bool CloseOnClickOutside,
-    bool CloseOnEscape);
+    bool CloseOnEscape,
+    int AutoScrollOffsetPx = 0);
 
 public interface IUiAutomationReader
 {

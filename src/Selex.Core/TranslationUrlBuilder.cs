@@ -42,6 +42,7 @@ public static class TranslationUrlBuilder
         return engine switch
         {
             TranslationEngine.DeepL => BuildDeepLUrl(source.DeepLSourceCode, target.DeepLTargetCode, clean),
+            TranslationEngine.YandexTranslate => BuildYandexUrl(source.Code, target.Code, clean),
             _ => BuildGoogleUrl(source.GoogleCode, target.GoogleCode, clean),
         };
     }
@@ -59,6 +60,24 @@ public static class TranslationUrlBuilder
             .Replace("\\", "\\\\", StringComparison.Ordinal)
             .Replace("/", "\\/", StringComparison.Ordinal);
 
-        return $"https://www.deepl.com/translator#{Uri.EscapeDataString(sourceCode)}/{Uri.EscapeDataString(targetCode)}/{Uri.EscapeDataString(escapedForHash)}";
+        // DeepL redirects /translator -> /en/translator (301), so target /en/translator directly.
+        return $"https://www.deepl.com/en/translator#{Uri.EscapeDataString(sourceCode)}/{Uri.EscapeDataString(targetCode)}/{Uri.EscapeDataString(escapedForHash)}";
     }
+
+    private static string BuildYandexUrl(string sourceCode, string targetCode, string text)
+    {
+        var yandexSource = string.Equals(sourceCode, LanguageCatalog.AutoDetectCode, StringComparison.OrdinalIgnoreCase)
+            ? LanguageCatalog.AutoDetectCode
+            : NormalizeYandexCode(sourceCode);
+        var yandexTarget = NormalizeYandexCode(targetCode);
+        var lang = $"{yandexSource}-{yandexTarget}";
+        return $"https://translate.yandex.com/?lang={Uri.EscapeDataString(lang)}&text={Uri.EscapeDataString(text)}";
+    }
+
+    private static string NormalizeYandexCode(string code) => code.ToLowerInvariant() switch
+    {
+        "pt-pt" => "pt",
+        "zh-cn" or "zh-tw" => "zh",
+        _ => code.ToLowerInvariant(),
+    };
 }

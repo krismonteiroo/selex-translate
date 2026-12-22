@@ -1,60 +1,190 @@
-# Selex (`selex-translate`)
+<h1 align="center">Selex Translate</h1>
 
-Select any word or phrase on Windows, press a hotkey (default **`Alt + Z`**), and read the translation in a compact pop-up right next to your cursor.
+<p align="center">
+  <b>Select any word or phrase on Windows, press a hotkey, read the translation in place.</b><br>
+  A lightweight Windows 10/11 system-tray app powered by Microsoft Edge WebView2 —<br>
+  no API keys, no accounts, no scraping, and your clipboard always comes back intact.
+</p>
 
-- **Works everywhere on Windows 10/11**: browsers, PDF viewers, editors, Outlook, and terminals.
-- **No API keys, no accounts, no scraping**: opens the official **Google Translate** or **DeepL Web** page inside a lightweight, pre-warmed **Microsoft Edge WebView2** floating card.
-- **Terminal-safe & clipboard-safe**: reads selections via Windows UI Automation first, falls back to a sentinel clipboard swap, sends `Ctrl + Shift + C` (never `Ctrl + C`) to terminal windows, and always restores your original clipboard.
-- **Simple native Options dialog**: compact, Everything-style settings window for startup, translation site, languages, live hotkey recording, and pop-up geometry/zoom.
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?logo=windows&logoColor=white">
+  <img alt=".NET" src="https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-104%20passing-1f7a3f">
+  <img alt="WebView2" src="https://img.shields.io/badge/engine-Edge%20WebView2-0F766E">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-444">
+  <a href="https://github.com/krismonteiroo/selex-translate/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/krismonteiroo/selex-translate/actions/workflows/ci.yml/badge.svg"></a>
+</p>
 
-## Requirements
+<p align="center">
+  <img alt="Selex Translate workflow: highlight text in any Windows app, press Alt+Z, and a compact translation pop-up opens beside the cursor" src="docs/images/hero-overview.png" width="900">
+</p>
 
-- Windows 10 or Windows 11 (x64)
-- [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (already installed if you have the .NET 10 SDK)
-- Microsoft Edge WebView2 Runtime (pre-installed on Windows 10/11)
+---
 
-## Default Controls
+Reading documentation, emails, or chat messages in a second language usually means
+copying a phrase, switching to a browser tab, pasting it, and losing your place.
+Browser extensions solve only the browser — they cannot help in a PDF viewer,
+Microsoft Teams, VS Code, or a terminal.
+
+Selex stays out of the way in the system tray until you press your shortcut. It reads
+the highlighted text without disturbing your clipboard, opens a pre-warmed floating
+**WebView2** card right beside your cursor with the official **Google Translate**,
+**DeepL Web**, or **Yandex Translate** page, and disappears the moment you press
+`Esc` or click back to work.
+
+| | |
+|---|---|
+| ⚡ **Cursor-side pop-up** | Opens right beside the pointer, checks monitor working areas and negative secondary-monitor coordinates, and flips left or up near screen edges. |
+| 🛡️ **Terminal-safe & clipboard-safe** | Uses UI Automation first, falls back to a sentinel clipboard swap with hardware scan codes, sends `Ctrl+Shift+C` (never `Ctrl+C`) to standalone terminals, and restores your clipboard in `finally`. |
+| 🌐 **Zero keys, zero scraping** | Loads official translation URLs directly in your local Edge WebView2 profile — no hidden endpoints, no sign-ups, no API quotas. |
+| ⚙️ **Everything-style Options** | Simple native 3-page settings dialog with live status banner, live hotkey conflict checking, 22 target languages, and a real-time **Live Preview** pop-up beside Options. |
+
+## How it works
+
+### 1 — Safe selection capture across Windows apps
+
+Every app handles selections differently: editors expose UI Automation, browsers respond
+to `Ctrl+C`, standalone terminals treat `Ctrl+C` as an interrupt signal, and terminal
+UIs like Claude Code auto-copy on mouse drag while ignoring synthetic copies. Selex
+handles all of them through one ordered pipeline:
+
+<p align="center">
+  <img alt="Four-step selection capture pipeline: UI Automation, sentinel clipboard copy, safe fallback, and unconditional clipboard restore" src="docs/images/selection-flow.png" width="900">
+</p>
+
+Standalone terminals (`WindowsTerminal`, `powershell`, `pwsh`, `cmd`, `mintty`,
+`alacritty`, `wezterm-gui`, `conhost`, `Hyper`, `kitty`) strictly receive
+`Ctrl+Shift+C`. Non-terminal apps retry once with `Ctrl+Insert` (never sending
+`SIGINT`). If an auto-copy terminal updated the clipboard within the last **8 seconds**
+(tracked via `WM_CLIPBOARDUPDATE` and `GetClipboardSequenceNumber`), Selex reuses that
+fresh selection — stale clipboard data from earlier is never translated.
+
+### 2 — Pick your provider and languages once
+
+The **General** tab uses simple radio buttons to choose between **Google Translate**,
+**DeepL Web**, and **Yandex Translate** (also switchable in one click from the
+system-tray menu). Pick any of **22 target languages** while keeping source on
+**Auto-detect**, or fix both languages explicitly.
+
+<p align="center">
+  <img alt="Selex Options General tab showing live active status banner, startup toggle, provider radio buttons, and source/target language dropdowns" src="docs/images/options-general.png" width="540">
+</p>
+
+Settings are saved atomically to `%APPDATA%\selex-translate\settings.json` and survive
+restarts and updates — configure once, forget it.
+
+### 3 — Record any shortcut with live conflict checks
+
+Click the shortcut box on the **Hotkeys** tab and press any combination with a
+modifier (`Ctrl`, `Alt`, `Shift`, or `Win`), or a function key `F1–F12`. Bare letter
+keys and modifier-only keys are rejected, and availability is probed immediately via
+Win32 `RegisterHotKey` so you know right away if another app holds the shortcut.
+
+<p align="center">
+  <img alt="Selex Options Hotkeys tab with live shortcut recorder and Reset to Default button" src="docs/images/options-hotkeys.png" width="540">
+</p>
+
+### 4 — Tune pop-up size, zoom, and scroll with Live Preview
+
+Every translation site renders differently in a compact window. Click **Show Live
+Preview** on the **Pop-up** tab to open a real WebView2 sample card right beside
+Options. Adjusting **Width**, **Height**, **Zoom level (`50%–150%`)**, **Auto-scroll**,
+or **Scroll offset (`-400` to `+400 px`)** updates the preview in real time without
+reloading the page.
+
+<p align="center">
+  <img alt="Selex Options Pop-up tab showing dimensions, zoom, auto-scroll offset, dismissal toggles, and Show Live Preview button" src="docs/images/options-popup.png" width="540">
+</p>
+
+The auto-scroll script is strictly **non-destructive**: it calls `scrollIntoView()`
+on the answer area and applies your optional pixel offset, leaving site branding,
+headers, and controls intact. If a site ever changes its markup, a 4-second timeout
+simply leaves the unmodified page visible.
+
+## Install & quick start
+
+**Requirements:** Windows 10 or 11 (x64), [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0), and Microsoft Edge WebView2 Runtime (pre-installed on Windows 10/11).
+
+Run `install.ps1` once (no administrator rights required) to publish a single-file
+`Selex.exe` to `%LOCALAPPDATA%\SelexTranslate\` and register a **Selex Translate**
+Start Menu shortcut — afterwards, just press **Win**, type **`Selex`** or
+**`Translate`**, and hit Enter:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+To uninstall:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
+```
+
+*(Pass `-RemoveSettings` to also delete `%APPDATA%\selex-translate\` and WebView2 cache.)*
+
+## Controls & privacy
 
 | Action | Control |
 |---|---|
 | Translate selected text | `Alt + Z` (customizable in Options) |
-| Dismiss pop-up | `Esc` or click outside (unless pinned) |
-| Open Options dialog | Double-click tray icon, or right-click → **Options...** |
-| Pause / resume hotkey | Right-click tray icon → **Pause Hotkey** |
+| Dismiss pop-up | `Esc` (works inside WebView2 too) or click outside (unless pinned) |
+| Keep pop-up open / open in browser | **`Pin`** and **`↗`** in the pop-up header |
+| Open Options | Click **`⚙`** in the pop-up header, double-click the tray icon, or run **Selex** again |
+| Quick-switch provider / pause | Right-click the tray icon |
 
-## Options Dialog
+**Privacy:** When you press the hotkey with text selected, that text is opened
+directly in the official translation site you chose inside your local WebView2
+profile (`%LOCALAPPDATA%\selex-translate\webview2`). Nothing is proxied through any
+third-party server. The optional local diagnostic log
+(`%LOCALAPPDATA%\selex-translate\selex.log`) records only process/window metadata,
+capture method, length, and navigation status — **never** selected text or URLs.
 
-Open **Options...** from the system tray for three clean pages:
+## Build & how it is checked
 
-- **General** — start with Windows, choose **Google Translate** or **DeepL Web**, and set source/target languages.
-- **Hotkeys** — click the shortcut box and press any valid key combination (requires a modifier like `Ctrl`, `Alt`, or `Shift`, or a function key `F1–F12`). Checks conflicts live against other apps.
-- **Pop-up** — configure width, height, zoom level (`60%–150%`), auto-scroll to the translated answer box, and dismissal behavior.
+`Selex.Core` (`net10.0`) has zero UI or OS dependencies, separated from the thin
+WinForms/WebView2 shell (`Selex.App`) through explicit port interfaces so every rule
+is unit-tested directly:
 
-Settings are stored locally at `%APPDATA%\selex-translate\settings.json`. WebView2 profile data is stored at `%LOCALAPPDATA%\selex-translate\webview2`.
-
-## Auto-Scroll Behavior
-
-When enabled, Selex injects a non-destructive `scrollIntoView()` script so the pop-up opens focused straight on the translated answer area while leaving Google Translate or DeepL branding, headers, and controls completely intact. If a site ever changes its markup, a short timeout simply falls back to displaying the unmodified page normally.
-
-## Privacy Note
-
-When you press the hotkey with text selected, that text is sent directly to the translation site you selected (**Google Translate** or **DeepL Web**) inside your local WebView2 session — just like opening the URL in your browser. Nothing is proxied through any third-party backend.
-
-## Build & Test
+- **104 xUnit tests** covering hotkey chord parsing and validation, atomic settings
+  persistence and corrupt-file recovery, URL encoding (Google, DeepL, Yandex, Unicode,
+  newlines, slashes), non-destructive auto-scroll and `Escape` JS generation,
+  multi-monitor negative-coordinate placement, terminal process/class detection,
+  sentinel clipboard capture (including `copyOnSelection`, `Ctrl+Insert` retry,
+  whitespace rejection, recent auto-copy recovery, and exception-safe restore), and
+  orchestrator pause/re-entrancy guards.
+- **Win32 struct layout check**: `Selex.exe --verify-structs` asserts
+  `Marshal.SizeOf<INPUT>() == 40` on 64-bit Windows (`28` on 32-bit) so `SendInput`
+  never fails silently.
+- **Live verified** on Windows 11 across Edge, VS Code (editor + Claude Code terminal
+  tab), and Microsoft Teams (`TeamsWebView`), plus restart persistence verification of
+  `settings.json` and `HKCU\...\Run`.
 
 ```powershell
 dotnet restore Selex.sln
 dotnet build Selex.sln -c Release --no-restore
 dotnet test Selex.sln -c Release --no-build --no-restore
-dotnet run --project src/Selex.App/Selex.App.csproj
 ```
 
-To publish a compact single-file executable (requires the .NET 10 Desktop Runtime on the target machine):
+## Status
 
-```powershell
-dotnet publish src/Selex.App/Selex.App.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o artifacts/win-x64
-```
+Version **0.1.0** — honest caveats:
+
+- **Windows 10/11 only** by design: global selection capture, cursor coordinates, and
+  WebView2 integration are OS-specific and verified on real Windows hardware.
+- **Google Translate** is the most reliable default; **DeepL Web** may require
+  clearing cookies or opening a fixed source language if DeepL's client-side router or
+  anti-bot checks reject a hash navigation in embedded WebView2.
+- **Headers are not hidden** in WebView2: removing site logos/headers via CSS
+  violates provider Terms of Service and breaks when markup changes. Use **Zoom** and
+  **Scroll offset** (with **Live Preview**) to frame the answer box cleanly.
+- CI workflow (`.github/workflows/ci.yml`) is configured to build, test, and publish a
+  single-file `Selex.exe` artifact on `windows-latest`.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
+
+<p align="center">
+  <sub>Built by <a href="https://github.com/krismonteiroo">krismonteiroo</a>.<br>
+  No API keys, no hidden scraping — just a fast native wrapper around the tools you already use.</sub>
+</p>

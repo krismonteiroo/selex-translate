@@ -40,6 +40,20 @@ public sealed class TranslationUrlBuilderTests
     }
 
     [Fact]
+    public void Build_GoogleTranslate_EncodesPortugueseAccentedWords()
+    {
+        var url = TranslationUrlBuilder.Build(
+            TranslationEngine.GoogleTranslate,
+            "auto",
+            "pt",
+            "coração não é ação, você");
+
+        Assert.StartsWith("https://translate.google.com/?sl=auto&tl=pt&text=", url);
+        Assert.EndsWith("&op=translate", url);
+        Assert.Contains(Uri.EscapeDataString("coração não é ação, você"), url);
+    }
+
+    [Fact]
     public void Build_GoogleTranslate_TrimsOuterBlankLinesAndCapsLength()
     {
         var longText = "\r\n  " + new string('a', TranslationUrlBuilder.MaxTextLength + 500) + "  \r\n";
@@ -66,7 +80,7 @@ public sealed class TranslationUrlBuilderTests
             "read/write | a\\b");
 
         Assert.Equal(
-            "https://www.deepl.com/translator#auto/pt-br/read%5C%2Fwrite%20%7C%20a%5C%5Cb",
+            "https://www.deepl.com/en/translator#auto/pt-BR/read%5C%2Fwrite%20%7C%20a%5C%5Cb",
             url);
     }
 
@@ -80,8 +94,49 @@ public sealed class TranslationUrlBuilderTests
             "good morning");
 
         Assert.Equal(
-            "https://www.deepl.com/translator#en/es/good%20morning",
+            "https://www.deepl.com/en/translator#en/es/good%20morning",
             url);
+    }
+
+    [Fact]
+    public void Build_YandexTranslate_WithAutoSource_UsesTargetOnlyLangParam()
+    {
+        var url = TranslationUrlBuilder.Build(
+            TranslationEngine.YandexTranslate,
+            "auto",
+            "pt",
+            "break a leg");
+
+        Assert.Equal(
+            "https://translate.yandex.com/?lang=auto-pt&text=break%20a%20leg",
+            url);
+    }
+
+    [Fact]
+    public void Build_YandexTranslate_WithExplicitSource_UsesPairLangParam()
+    {
+        var url = TranslationUrlBuilder.Build(
+            TranslationEngine.YandexTranslate,
+            "en",
+            "ja",
+            "hello world");
+
+        Assert.Equal(
+            "https://translate.yandex.com/?lang=en-ja&text=hello%20world",
+            url);
+    }
+
+    [Theory]
+    [InlineData("zh-tw")]
+    [InlineData("ar")]
+    [InlineData("hi")]
+    [InlineData("tr")]
+    [InlineData("uk")]
+    [InlineData("sv")]
+    public void LanguageCatalog_SupportsAdditionalWorldLanguages(string code)
+    {
+        Assert.True(LanguageCatalog.IsValidSource(code));
+        Assert.True(LanguageCatalog.IsValidTarget(code));
     }
 
     [Theory]

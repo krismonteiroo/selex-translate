@@ -13,12 +13,16 @@ internal sealed class Win32HotkeyService : NativeWindow, IDisposable
     private HotkeyChord? _currentChord;
 
     public event EventHandler? HotkeyPressed;
+    public event EventHandler? ClipboardUpdated;
+
+    private bool _listeningClipboard;
 
     public HotkeyChord? CurrentChord => _currentChord;
 
     public Win32HotkeyService()
     {
         CreateHandle(new CreateParams());
+        _listeningClipboard = NativeMethods.AddClipboardFormatListener(Handle);
     }
 
     public bool TryRegister(HotkeyChord chord, out string error)
@@ -96,12 +100,23 @@ internal sealed class Win32HotkeyService : NativeWindow, IDisposable
             return;
         }
 
+        if (m.Msg == NativeMethods.WmClipboardUpdate)
+        {
+            ClipboardUpdated?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
         base.WndProc(ref m);
     }
 
     public void Dispose()
     {
         Unregister();
+        if (_listeningClipboard && Handle != IntPtr.Zero)
+        {
+            _ = NativeMethods.RemoveClipboardFormatListener(Handle);
+            _listeningClipboard = false;
+        }
         if (Handle != IntPtr.Zero)
         {
             DestroyHandle();

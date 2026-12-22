@@ -66,7 +66,8 @@ public sealed class LookupOrchestrator
                 TargetLanguage: settings.TargetLanguage,
                 AutoScroll: settings.AutoScrollToAnswer,
                 CloseOnClickOutside: settings.CloseOnClickOutside,
-                CloseOnEscape: settings.CloseOnEscape);
+                CloseOnEscape: settings.CloseOnEscape,
+                AutoScrollOffsetPx: settings.AutoScrollOffsetPx);
 
             await _presenter.ShowTranslationAsync(request, cancellationToken).ConfigureAwait(false);
             return true;

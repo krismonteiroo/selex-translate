@@ -6,11 +6,25 @@ using Selex.Core;
 
 namespace Selex.App.Forms;
 
+internal sealed record OptionsStatus(bool IsPaused, bool HotkeyActive, string HotkeyText);
+
 internal sealed class OptionsForm : Form
 {
+    private const string SamplePreviewText = "The quick brown fox jumps over the lazy dog.\nBreak a leg — good luck!";
+
     private readonly Func<SelexSettings, (bool Success, string Error)> _applyCallback;
     private readonly Func<HotkeyChord, bool> _canRegisterHotkey;
+    private readonly Func<OptionsStatus> _getStatus;
+    private readonly Func<bool> _togglePause;
+    private readonly Action<PopupRequest, bool> _previewCallback;
+    private readonly Action _hidePreviewCallback;
 
+    // Status bar
+    private readonly Label _statusDot;
+    private readonly Label _statusText;
+    private readonly Button _pauseButton;
+
+    // Navigation & pages
     private readonly ListBox _categoryList;
     private readonly Panel _generalPage;
     private readonly Panel _hotkeysPage;
@@ -18,7 +32,9 @@ internal sealed class OptionsForm : Form
 
     // General controls
     private readonly CheckBox _startWithWindowsCheck;
-    private readonly ComboBox _engineCombo;
+    private readonly RadioButton _googleRadio;
+    private readonly RadioButton _deepLRadio;
+    private readonly RadioButton _yandexRadio;
     private readonly ComboBox _sourceCombo;
     private readonly ComboBox _targetCombo;
 
@@ -32,17 +48,46 @@ internal sealed class OptionsForm : Form
     private readonly NumericUpDown _heightInput;
     private readonly NumericUpDown _zoomInput;
     private readonly CheckBox _autoScrollCheck;
+    private readonly Label _scrollOffsetLabel;
+    private readonly NumericUpDown _scrollOffsetInput;
+    private readonly Label _scrollOffsetHint;
     private readonly CheckBox _closeOutsideCheck;
     private readonly CheckBox _closeEscapeCheck;
+    private readonly Button _previewButton;
+
+    // Live preview state
+    private readonly Timer _previewTimer;
+    private bool _previewOpen;
+    private bool _pendingReload;
 
     public OptionsForm(
         SelexSettings currentSettings,
         Func<HotkeyChord, bool> canRegisterHotkey,
-        Func<SelexSettings, (bool Success, string Error)> applyCallback)
+        Func<SelexSettings, (bool Success, string Error)> applyCallback,
+        Func<OptionsStatus> getStatus,
+        Func<bool> togglePause,
+        Action<PopupRequest, bool> previewCallback,
+        Action hidePreviewCallback)
     {
         _canRegisterHotkey = canRegisterHotkey;
         _applyCallback = applyCallback;
+        _getStatus = getStatus;
+        _togglePause = togglePause;
+        _previewCallback = previewCallback;
+        _hidePreviewCallback = hidePreviewCallback;
         _pendingChord = currentSettings.GetHotkeyChord();
+
+        _previewTimer = new Timer { Interval = 120 };
+        _previewTimer.Tick += (_, _) =>
+        {
+            _previewTimer.Stop();
+            if (_previewOpen)
+            {
+                var reload = _pendingReload;
+                _pendingReload = false;
+                _previewCallback(BuildPreviewRequest(), reload);
+            }
+        };
 
         Text = "Selex Options";
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -50,12 +95,53 @@ internal sealed class OptionsForm : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(540, 355);
+        ClientSize = new Size(540, 396);
         Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
 
+        // --- Live status banner (always visible) ---
+        var statusBar = new Panel
+        {
+            Location = new Point(12, 10),
+            Size = new Size(516, 32),
+            BackColor = Color.FromArgb(241, 245, 249),
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+
+        _statusDot = new Label
+        {
+            Text = "●",
+            Location = new Point(10, 6),
+            Size = new Size(16, 18),
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold, GraphicsUnit.Point),
+        };
+
+        _statusText = new Label
+        {
+            Location = new Point(28, 7),
+            Size = new Size(390, 18),
+            ForeColor = Color.FromArgb(30, 41, 59),
+            Font = new Font("Segoe UI", 8.75F, FontStyle.Bold, GraphicsUnit.Point),
+        };
+
+        _pauseButton = new Button
+        {
+            Location = new Point(428, 3),
+            Size = new Size(78, 24),
+            Text = "Pause",
+            FlatStyle = FlatStyle.System,
+        };
+        _pauseButton.Click += (_, _) =>
+        {
+            _ = _togglePause();
+            RefreshStatusBanner();
+        };
+
+        statusBar.Controls.AddRange([_statusDot, _statusText, _pauseButton]);
+
+        // --- Category list & pages ---
         _categoryList = new ListBox
         {
-            Location = new Point(12, 12),
+            Location = new Point(12, 52),
             Size = new Size(125, 290),
             IntegralHeight = false,
             BorderStyle = BorderStyle.FixedSingle,
@@ -63,7 +149,7 @@ internal sealed class OptionsForm : Form
         _categoryList.Items.AddRange(["General", "Hotkeys", "Pop-up"]);
         _categoryList.SelectedIndexChanged += (_, _) => ShowSelectedPage();
 
-        var pageBounds = new Rectangle(149, 12, 379, 290);
+        var pageBounds = new Rectangle(149, 52, 379, 290);
         _generalPage = CreatePage(pageBounds);
         _hotkeysPage = CreatePage(pageBounds);
         _popupPage = CreatePage(pageBounds);
@@ -77,52 +163,75 @@ internal sealed class OptionsForm : Form
             Checked = currentSettings.StartWithWindows,
         };
 
-        var engineLabel = CreateLabel("Translation site:", 12, 54);
-        _engineCombo = new ComboBox
+        var engineGroup = new GroupBox
         {
-            Location = new Point(135, 50),
-            Width = 220,
-            DropDownStyle = ComboBoxStyle.DropDownList,
+            Text = "Translation provider",
+            Location = new Point(12, 44),
+            Size = new Size(348, 86),
         };
-        _engineCombo.Items.Add("Google Translate");
-        _engineCombo.Items.Add("DeepL Web");
-        _engineCombo.SelectedIndex = currentSettings.Engine == TranslationEngine.DeepL ? 1 : 0;
+        _googleRadio = new RadioButton
+        {
+            Text = "Google Translate",
+            Location = new Point(12, 22),
+            AutoSize = true,
+            Checked = currentSettings.Engine == TranslationEngine.GoogleTranslate,
+        };
+        _deepLRadio = new RadioButton
+        {
+            Text = "DeepL Web",
+            Location = new Point(165, 22),
+            AutoSize = true,
+            Checked = currentSettings.Engine == TranslationEngine.DeepL,
+        };
+        _yandexRadio = new RadioButton
+        {
+            Text = "Yandex Translate",
+            Location = new Point(12, 50),
+            AutoSize = true,
+            Checked = currentSettings.Engine == TranslationEngine.YandexTranslate,
+        };
+        _googleRadio.CheckedChanged += (_, _) => SchedulePreviewUpdate(reload: true);
+        _deepLRadio.CheckedChanged += (_, _) => SchedulePreviewUpdate(reload: true);
+        _yandexRadio.CheckedChanged += (_, _) => SchedulePreviewUpdate(reload: true);
+        engineGroup.Controls.AddRange([_googleRadio, _deepLRadio, _yandexRadio]);
 
-        var sourceLabel = CreateLabel("Source language:", 12, 92);
+        var sourceLabel = CreateLabel("Source language:", 12, 148);
         _sourceCombo = new ComboBox
         {
-            Location = new Point(135, 88),
-            Width = 220,
+            Location = new Point(135, 144),
+            Width = 225,
             DropDownStyle = ComboBoxStyle.DropDownList,
             DisplayMember = nameof(LanguageOption.DisplayName),
             ValueMember = nameof(LanguageOption.Code),
             DataSource = LanguageCatalog.SourceLanguages.ToList(),
         };
         _sourceCombo.SelectedValue = currentSettings.SourceLanguage;
+        _sourceCombo.SelectedIndexChanged += (_, _) => SchedulePreviewUpdate(reload: true);
 
-        var targetLabel = CreateLabel("Target language:", 12, 130);
+        var targetLabel = CreateLabel("Target language:", 12, 184);
         _targetCombo = new ComboBox
         {
-            Location = new Point(135, 126),
-            Width = 220,
+            Location = new Point(135, 180),
+            Width = 225,
             DropDownStyle = ComboBoxStyle.DropDownList,
             DisplayMember = nameof(LanguageOption.DisplayName),
             ValueMember = nameof(LanguageOption.Code),
             DataSource = LanguageCatalog.TargetLanguages.ToList(),
         };
         _targetCombo.SelectedValue = currentSettings.TargetLanguage;
+        _targetCombo.SelectedIndexChanged += (_, _) => SchedulePreviewUpdate(reload: true);
 
         var privacyNote = new Label
         {
-            Text = "Selected text is opened directly inside a local WebView2 window. No API keys or accounts are required.",
-            Location = new Point(12, 180),
-            Size = new Size(345, 50),
+            Text = "Tip: search \"Selex\" or \"Translate\" in the Start Menu to launch anytime. Keep Source on Auto-detect and pick your language as Target.",
+            Location = new Point(12, 224),
+            Size = new Size(348, 48),
             ForeColor = Color.FromArgb(100, 116, 139),
         };
 
         _generalPage.Controls.AddRange([
             _startWithWindowsCheck,
-            engineLabel, _engineCombo,
+            engineGroup,
             sourceLabel, _sourceCombo,
             targetLabel, _targetCombo,
             privacyNote,
@@ -184,41 +293,78 @@ internal sealed class OptionsForm : Form
             Increment = 10,
             Value = currentSettings.PopupWidth,
         };
+        _widthInput.ValueChanged += (_, _) => SchedulePreviewUpdate(reload: false);
 
-        var heightLabel = CreateLabel("Height (px):", 12, 52);
+        var heightLabel = CreateLabel("Height (px):", 12, 50);
         _heightInput = new NumericUpDown
         {
-            Location = new Point(155, 48),
+            Location = new Point(155, 46),
             Width = 90,
             Minimum = SelexSettings.MinPopupHeight,
             Maximum = SelexSettings.MaxPopupHeight,
             Increment = 10,
             Value = currentSettings.PopupHeight,
         };
+        _heightInput.ValueChanged += (_, _) => SchedulePreviewUpdate(reload: false);
 
-        var zoomLabel = CreateLabel("Zoom level (%):", 12, 86);
+        var zoomLabel = CreateLabel("Zoom level (%):", 12, 82);
         _zoomInput = new NumericUpDown
         {
-            Location = new Point(155, 82),
+            Location = new Point(155, 78),
             Width = 90,
             Minimum = SelexSettings.MinZoomPercent,
             Maximum = SelexSettings.MaxZoomPercent,
             Increment = 5,
             Value = currentSettings.PopupZoomPercent,
         };
+        _zoomInput.ValueChanged += (_, _) => SchedulePreviewUpdate(reload: false);
+
+        _previewButton = new Button
+        {
+            Text = "Show Live Preview",
+            Location = new Point(256, 14),
+            Size = new Size(108, 56),
+        };
+        _previewButton.Click += (_, _) => TogglePreview();
 
         _autoScrollCheck = new CheckBox
         {
             Text = "Auto-scroll to the translated answer box",
-            Location = new Point(12, 130),
+            Location = new Point(12, 120),
             AutoSize = true,
             Checked = currentSettings.AutoScrollToAnswer,
         };
 
+        _scrollOffsetLabel = CreateLabel("Scroll offset (px):", 32, 152);
+        _scrollOffsetInput = new NumericUpDown
+        {
+            Location = new Point(155, 148),
+            Width = 90,
+            Minimum = SelexSettings.MinScrollOffsetPx,
+            Maximum = SelexSettings.MaxScrollOffsetPx,
+            Increment = 10,
+            Value = currentSettings.AutoScrollOffsetPx,
+        };
+        _scrollOffsetInput.ValueChanged += (_, _) => SchedulePreviewUpdate(reload: false);
+
+        _scrollOffsetHint = new Label
+        {
+            Text = "(+ down, - up)",
+            Location = new Point(252, 152),
+            AutoSize = true,
+            ForeColor = Color.FromArgb(100, 116, 139),
+        };
+        _autoScrollCheck.CheckedChanged += (_, _) =>
+        {
+            UpdateScrollOffsetEnabled();
+            SchedulePreviewUpdate(reload: false);
+        };
+        UpdateScrollOffsetEnabled();
+
         _closeOutsideCheck = new CheckBox
         {
             Text = "Close pop-up when clicking outside",
-            Location = new Point(12, 160),
+            Location = new Point(12, 190),
             AutoSize = true,
             Checked = currentSettings.CloseOnClickOutside,
         };
@@ -226,7 +372,7 @@ internal sealed class OptionsForm : Form
         _closeEscapeCheck = new CheckBox
         {
             Text = "Close pop-up on Esc",
-            Location = new Point(12, 190),
+            Location = new Point(12, 220),
             AutoSize = true,
             Checked = currentSettings.CloseOnEscape,
         };
@@ -235,7 +381,9 @@ internal sealed class OptionsForm : Form
             widthLabel, _widthInput,
             heightLabel, _heightInput,
             zoomLabel, _zoomInput,
+            _previewButton,
             _autoScrollCheck,
+            _scrollOffsetLabel, _scrollOffsetInput, _scrollOffsetHint,
             _closeOutsideCheck,
             _closeEscapeCheck,
         ]);
@@ -244,7 +392,7 @@ internal sealed class OptionsForm : Form
         var okButton = new Button
         {
             Text = "OK",
-            Location = new Point(280, 316),
+            Location = new Point(280, 356),
             Size = new Size(76, 27),
         };
         okButton.Click += (_, _) =>
@@ -260,14 +408,14 @@ internal sealed class OptionsForm : Form
         {
             Text = "Cancel",
             DialogResult = DialogResult.Cancel,
-            Location = new Point(366, 316),
+            Location = new Point(366, 356),
             Size = new Size(76, 27),
         };
 
         var applyButton = new Button
         {
             Text = "Apply",
-            Location = new Point(452, 316),
+            Location = new Point(452, 356),
             Size = new Size(76, 27),
         };
         applyButton.Click += (_, _) => _ = ApplySettings();
@@ -276,6 +424,7 @@ internal sealed class OptionsForm : Form
         CancelButton = cancelButton;
 
         Controls.AddRange([
+            statusBar,
             _categoryList,
             _generalPage,
             _hotkeysPage,
@@ -285,8 +434,131 @@ internal sealed class OptionsForm : Form
             applyButton,
         ]);
 
+        Move += (_, _) =>
+        {
+            if (_previewOpen)
+            {
+                SchedulePreviewUpdate(reload: false);
+            }
+        };
+
+        FormClosed += (_, _) =>
+        {
+            _previewTimer.Stop();
+            _previewTimer.Dispose();
+            if (_previewOpen)
+            {
+                _previewOpen = false;
+                _hidePreviewCallback();
+            }
+        };
+
         _categoryList.SelectedIndex = 0;
         ShowSelectedPage();
+        RefreshStatusBanner();
+    }
+
+    public void RefreshStatusBanner()
+    {
+        var status = _getStatus();
+        if (status.IsPaused)
+        {
+            _statusDot.ForeColor = Color.FromArgb(180, 83, 9);
+            _statusText.Text = "Paused — hotkey temporarily disabled";
+            _pauseButton.Text = "Resume";
+        }
+        else if (!status.HotkeyActive)
+        {
+            _statusDot.ForeColor = Color.FromArgb(185, 28, 28);
+            _statusText.Text = $"Inactive — {status.HotkeyText} unavailable";
+            _pauseButton.Text = "Pause";
+        }
+        else
+        {
+            _statusDot.ForeColor = Color.FromArgb(22, 163, 74);
+            _statusText.Text = $"Active — press {status.HotkeyText} with text selected";
+            _pauseButton.Text = "Pause";
+        }
+    }
+
+    private void TogglePreview()
+    {
+        _previewOpen = !_previewOpen;
+        if (_previewOpen)
+        {
+            _previewButton.Text = "Hide Live Preview";
+            _previewCallback(BuildPreviewRequest(), true);
+        }
+        else
+        {
+            _previewTimer.Stop();
+            _previewButton.Text = "Show Live Preview";
+            _hidePreviewCallback();
+        }
+    }
+
+    private void SchedulePreviewUpdate(bool reload)
+    {
+        if (!_previewOpen)
+        {
+            return;
+        }
+
+        _pendingReload |= reload;
+        _previewTimer.Stop();
+        _previewTimer.Start();
+    }
+
+    private PopupRequest BuildPreviewRequest()
+    {
+        var settings = BuildCurrentSettings();
+        var url = TranslationUrlBuilder.Build(
+            settings.Engine,
+            settings.SourceLanguage,
+            settings.TargetLanguage,
+            SamplePreviewText);
+
+        var workArea = Screen.FromControl(this).WorkingArea;
+        var rect = new ScreenRect(workArea.Left, workArea.Top, workArea.Width, workArea.Height);
+
+        // Place preview beside the Options dialog (flip left if the right side overflows).
+        var anchorX = Right;
+        var anchorY = Top;
+        if (anchorX + 12 + settings.PopupWidth > rect.Right)
+        {
+            anchorX = Math.Max(rect.Left, Left - settings.PopupWidth - 12);
+        }
+        else
+        {
+            anchorX += 12;
+        }
+
+        var clampedY = Math.Clamp(anchorY, rect.Top, Math.Max(rect.Top, rect.Bottom - settings.PopupHeight));
+        var bounds = new ScreenRect(
+            anchorX,
+            clampedY,
+            Math.Min(settings.PopupWidth, rect.Width),
+            Math.Min(settings.PopupHeight, rect.Height));
+
+        return new PopupRequest(
+            Text: SamplePreviewText,
+            Url: url,
+            Bounds: bounds,
+            ZoomFactor: settings.PopupZoomPercent / 100.0,
+            Engine: settings.Engine,
+            TargetLanguage: settings.TargetLanguage,
+            AutoScroll: settings.AutoScrollToAnswer,
+            CloseOnClickOutside: false,
+            CloseOnEscape: false,
+            AutoScrollOffsetPx: settings.AutoScrollOffsetPx);
+    }
+
+    private void UpdateScrollOffsetEnabled()
+    {
+        var enabled = _autoScrollCheck.Checked;
+        _scrollOffsetLabel.Enabled = enabled;
+        _scrollOffsetInput.Enabled = enabled;
+        _scrollOffsetHint.Enabled = enabled;
     }
 
     private void ShowSelectedPage()
@@ -335,35 +607,41 @@ internal sealed class OptionsForm : Form
         }
     }
 
+    private SelexSettings BuildCurrentSettings() => new SelexSettings
+    {
+        StartWithWindows = _startWithWindowsCheck.Checked,
+        Engine = _deepLRadio.Checked
+            ? TranslationEngine.DeepL
+            : _yandexRadio.Checked
+                ? TranslationEngine.YandexTranslate
+                : TranslationEngine.GoogleTranslate,
+        SourceLanguage = (_sourceCombo.SelectedValue as string) ?? LanguageCatalog.AutoDetectCode,
+        TargetLanguage = (_targetCombo.SelectedValue as string) ?? LanguageCatalog.DefaultTargetCode,
+        Hotkey = _pendingChord.ToString(),
+        PopupWidth = (int)_widthInput.Value,
+        PopupHeight = (int)_heightInput.Value,
+        PopupZoomPercent = (int)_zoomInput.Value,
+        AutoScrollToAnswer = _autoScrollCheck.Checked,
+        AutoScrollOffsetPx = (int)_scrollOffsetInput.Value,
+        CloseOnClickOutside = _closeOutsideCheck.Checked,
+        CloseOnEscape = _closeEscapeCheck.Checked,
+    }.Normalize();
+
     private bool ApplySettings()
     {
-        var settings = new SelexSettings
-        {
-            StartWithWindows = _startWithWindowsCheck.Checked,
-            Engine = _engineCombo.SelectedIndex == 1
-                ? TranslationEngine.DeepL
-                : TranslationEngine.GoogleTranslate,
-            SourceLanguage = (_sourceCombo.SelectedValue as string) ?? LanguageCatalog.AutoDetectCode,
-            TargetLanguage = (_targetCombo.SelectedValue as string) ?? LanguageCatalog.DefaultTargetCode,
-            Hotkey = _pendingChord.ToString(),
-            PopupWidth = (int)_widthInput.Value,
-            PopupHeight = (int)_heightInput.Value,
-            PopupZoomPercent = (int)_zoomInput.Value,
-            AutoScrollToAnswer = _autoScrollCheck.Checked,
-            CloseOnClickOutside = _closeOutsideCheck.Checked,
-            CloseOnEscape = _closeEscapeCheck.Checked,
-        }.Normalize();
-
+        var settings = BuildCurrentSettings();
         var (success, error) = _applyCallback(settings);
         if (!success)
         {
             _categoryList.SelectedIndex = 1;
             _hotkeyStatusLabel.ForeColor = Color.FromArgb(185, 28, 28);
             _hotkeyStatusLabel.Text = error;
+            RefreshStatusBanner();
             MessageBox.Show(this, error, "Selex Options", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
 
+        RefreshStatusBanner();
         return true;
     }
 

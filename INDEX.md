@@ -1,18 +1,18 @@
 # INDEX — selex-translate
 
-File registry for the Windows `Selex` selection translator (`.NET 10` + WinForms + WebView2).
+File registry for the Windows `Selex Translate` application (`.NET 10` + WinForms + WebView2).
 
 | Area | Files | Purpose |
 |---|---|---|
-| Solution & CI | `Selex.sln`, `.github/workflows/ci.yml`, `.gitignore`, `LICENSE` | Solution file, Windows build/test/publish workflow, ignore rules, and MIT license |
-| Core (`src/Selex.Core/`) | `HotkeyChord.cs`, `Settings.cs`, `SettingsStore.cs`, `LanguageCatalog` (in `Settings.cs`) | Hotkey parsing/validation, language catalog, normalized settings, atomic JSON persistence |
-| Core (`src/Selex.Core/`) | `TranslationUrlBuilder.cs`, `AutoScrollScript.cs` | Official Google Translate / DeepL Web URL encoding and non-destructive auto-scroll / Esc scripts |
+| Solution, Installer & CI | `Selex.sln`, `install.ps1`, `uninstall.ps1`, `.github/workflows/ci.yml`, `.gitignore`, `LICENSE` | Solution file, zero-admin Start Menu installer/uninstaller, Windows CI build/test/publish workflow, ignore rules, and MIT license |
+| Core (`src/Selex.Core/`) | `HotkeyChord.cs`, `Settings.cs`, `SettingsStore.cs` | Hotkey parsing/validation, 22-language catalog, normalized settings (`AutoScrollOffsetPx`, zoom `50%–150%`), atomic JSON persistence |
+| Core (`src/Selex.Core/`) | `TranslationUrlBuilder.cs`, `AutoScrollScript.cs` | Official Google Translate / DeepL Web / Yandex Translate URL builders, non-destructive `scrollIntoView()` + `BuildScrollNow()` + `Escape` JS helpers |
 | Core (`src/Selex.Core/`) | `Geometry.cs`, `PopupPlacement.cs` | Multi-monitor, negative-coordinate-safe cursor pop-up placement |
-| Core (`src/Selex.Core/`) | `Ports.cs`, `TerminalDetector.cs`, `SelectionCapture.cs`, `LookupOrchestrator.cs` | OS port interfaces, terminal detection, sentinel clipboard capture state machine, lookup orchestration |
-| App (`src/Selex.App/`) | `Program.cs`, `TrayApplicationContext.cs`, `app.manifest`, `Selex.App.csproj` | Single-instance entry point, tray icon lifecycle, WinForms high-DPI manifest |
-| App UI (`src/Selex.App/Forms/`) | `PopupForm.cs`, `OptionsForm.cs` | Pre-warmed frameless WebView2 pop-up and Everything-style Options dialog |
-| App Platform (`src/Selex.App/Platform/`) | `NativeMethods.cs`, `UiAutomationSelectionReader.cs`, `Win32ClipboardAccess.cs`, `Win32KeystrokeSender.cs`, `Win32ForegroundWindowInspector.cs`, `Win32HotkeyService.cs`, `Win32CursorScreenProvider.cs`, `RegistryStartupService.cs`, `TrayIconFactory.cs` | Win32 P/Invoke adapters, UI Automation reader, terminal-safe SendInput, hotkey listener, startup registration, generated tray icon |
-| Tests (`tests/Selex.Tests/`) | `HotkeyChordTests.cs`, `SettingsStoreTests.cs`, `TranslationUrlBuilderTests.cs`, `AutoScrollScriptTests.cs`, `PopupPlacementTests.cs`, `TerminalDetectorTests.cs`, `SelectionCaptureTests.cs`, `LookupOrchestratorTests.cs` | xUnit unit test suite (84 tests) covering all core logic and edge cases |
-| Meta | `README.md`, `INDEX.md`, `LOG.md` | Public documentation, file registry, and chronological project log |
+| Core (`src/Selex.Core/`) | `Ports.cs`, `TerminalDetector.cs`, `SelectionCapture.cs`, `LookupOrchestrator.cs` | OS port interfaces, terminal detection, sentinel clipboard capture with `Ctrl+Insert` fallback and 8 s recent auto-copy recovery, orchestrator |
+| App (`src/Selex.App/`) | `Program.cs`, `TrayApplicationContext.cs`, `app.manifest`, `app.ico`, `Selex.App.csproj` | Single-instance entry point (second launch opens Options), tray lifecycle + 1-click Provider menu + status balloons, multi-resolution icon |
+| App UI (`src/Selex.App/Forms/`) | `PopupForm.cs`, `OptionsForm.cs` | Pre-warmed frameless WebView2 pop-up (`Pin`, `↗`, `⚙`, `×`, preview mode) and Everything-style Options dialog (live status banner, provider radio buttons, Live Preview) |
+| App Platform (`src/Selex.App/Platform/`) | `NativeMethods.cs`, `UiAutomationSelectionReader.cs`, `Win32ClipboardAccess.cs`, `Win32KeystrokeSender.cs`, `Win32ForegroundWindowInspector.cs`, `Win32HotkeyService.cs`, `Win32CursorScreenProvider.cs`, `RegistryStartupService.cs`, `TrayIconFactory.cs`, `DiagnosticLog.cs` | Win32 P/Invoke adapters (`INPUT` 40-byte union, `MapVirtualKey` scan codes, stepped key hold, `WM_CLIPBOARDUPDATE` sequence tracking), UI Automation reader, startup registration, privacy-safe log |
+| Tests (`tests/Selex.Tests/`) | `HotkeyChordTests.cs`, `SettingsStoreTests.cs`, `TranslationUrlBuilderTests.cs`, `AutoScrollScriptTests.cs`, `PopupPlacementTests.cs`, `TerminalDetectorTests.cs`, `SelectionCaptureTests.cs`, `LookupOrchestratorTests.cs` | xUnit unit test suite (**104 passing tests**) covering core logic and edge cases |
+| Docs & Visuals | `README.md`, `INDEX.md`, `LOG.md`, `docs/images/hero-overview.png`, `docs/images/selection-flow.png`, `docs/images/options-general.png`, `docs/images/options-hotkeys.png`, `docs/images/options-popup.png` | Editorial README, registry, chronological log, diagrams, and real Options screenshots |
 
 **Next free numbered doc/script slot:** `01`.
