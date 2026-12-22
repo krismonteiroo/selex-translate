@@ -1,0 +1,23 @@
+# Build outputs
+bin/
+obj/
+publish/
+artifacts/
+*.user
+*.suo
+*.vsidx
+.vs/
+
+# Test results
+TestResults/
+*.trx
+coverage/
+
+# Local runtime state / secrets
+settings.json
+.env
+*.log
+
+# OS files
+Thumbs.db
+Desktop.ini
