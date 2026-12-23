@@ -183,8 +183,8 @@ Version **0.1.0** — honest caveats:
 - **Headers are not hidden** in WebView2: removing site logos/headers via CSS
   violates provider Terms of Service and breaks when markup changes. Use **Zoom** and
   **Scroll offset** (with **Live Preview**) to frame the answer box cleanly.
-- CI workflow (`.github/workflows/ci.yml`) is configured to build, test, and publish a
-  single-file `Selex.exe` artifact on `windows-latest`.
+- CI workflow (`.github/workflows/ci.yml`) runs green on `windows-latest` — building,
+  running all 104 tests, and uploading a single-file `Selex.exe` artifact.
 
 ## License
 
