@@ -21,3 +21,8 @@ settings.json
 # OS files
 Thumbs.db
 Desktop.ini
+
+# Local recordings and personal meta logs (never committed)
+*.mp4
+INDEX.md
+LOG.md

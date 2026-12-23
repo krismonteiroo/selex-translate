@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img alt="Selex Translate workflow: highlight text in any Windows app, press Alt+Z, and a compact translation pop-up opens beside the cursor" src="docs/images/hero-overview.png" width="900">
+  <img alt="Selex Translate live demo: selecting text on a Wikipedia page, pressing Alt+Z, and reading the Google Translate pop-up beside the cursor" src="docs/images/demo.gif" width="900">
 </p>
 
 ---
