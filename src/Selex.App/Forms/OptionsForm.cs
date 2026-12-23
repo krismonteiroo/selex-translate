@@ -1,6 +1,8 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
 using Selex.Core;
 
@@ -11,6 +13,7 @@ internal sealed record OptionsStatus(bool IsPaused, bool HotkeyActive, string Ho
 internal sealed class OptionsForm : Form
 {
     private const string SamplePreviewText = "The quick brown fox jumps over the lazy dog.\nBreak a leg — good luck!";
+    private const string RepositoryUrl = "https://github.com/krismonteiroo/selex-translate";
 
     private readonly Func<SelexSettings, (bool Success, string Error)> _applyCallback;
     private readonly Func<HotkeyChord, bool> _canRegisterHotkey;
@@ -388,6 +391,44 @@ internal sealed class OptionsForm : Form
             _closeEscapeCheck,
         ]);
 
+        // --- Bottom bar: subtle GitHub button + version on left, OK/Cancel/Apply on right ---
+        var githubButton = new Button
+        {
+            Text = " GitHub",
+            Location = new Point(12, 356),
+            Size = new Size(84, 27),
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            TextAlign = ContentAlignment.MiddleCenter,
+            TextImageRelation = TextImageRelation.ImageBeforeText,
+            ForeColor = Color.FromArgb(51, 65, 85),
+            BackColor = Color.Transparent,
+            Font = new Font("Segoe UI", 8.75F, FontStyle.Regular, GraphicsUnit.Point),
+        };
+        githubButton.FlatAppearance.BorderSize = 1;
+        githubButton.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        githubButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(226, 232, 240);
+        var githubMark = LoadGithubMark();
+        if (githubMark is not null)
+        {
+            githubButton.Image = githubMark;
+            githubButton.ImageAlign = ContentAlignment.MiddleLeft;
+        }
+        githubButton.Click += (_, _) => OpenRepository();
+        var repoTip = new ToolTip();
+        repoTip.SetToolTip(githubButton, "Source code on GitHub (krismonteiroo/selex-translate)");
+
+        var version = Assembly.GetExecutingAssembly().GetName().Version;
+        var versionText = version is null ? "v0.1.0" : $"v{version.Major}.{version.Minor}.{version.Build}";
+        var versionLabel = new Label
+        {
+            Text = $"· {versionText}",
+            Location = new Point(104, 362),
+            AutoSize = true,
+            ForeColor = Color.FromArgb(100, 116, 139),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular, GraphicsUnit.Point),
+        };
+
         // --- Bottom buttons ---
         var okButton = new Button
         {
@@ -429,6 +470,8 @@ internal sealed class OptionsForm : Form
             _generalPage,
             _hotkeysPage,
             _popupPage,
+            githubButton,
+            versionLabel,
             okButton,
             cancelButton,
             applyButton,
@@ -643,6 +686,42 @@ internal sealed class OptionsForm : Form
 
         RefreshStatusBanner();
         return true;
+    }
+
+    private static void OpenRepository()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = RepositoryUrl,
+                UseShellExecute = true,
+            });
+        }
+        catch
+        {
+            // Ignore shell launch errors.
+        }
+    }
+
+    private static Bitmap? LoadGithubMark()
+    {
+        try
+        {
+            var assembly = Assembly.GetExecutingAssembly();
+            using var stream = assembly.GetManifestResourceStream("Selex.App.Resources.github-mark.png");
+            if (stream is null)
+            {
+                return null;
+            }
+
+            using var full = new Bitmap(stream);
+            return new Bitmap(full, new Size(16, 16));
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static Panel CreatePage(Rectangle bounds) => new()

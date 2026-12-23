@@ -93,8 +93,13 @@ or **Scroll offset (`-400` to `+400 px`)** updates the preview in real time with
 reloading the page.
 
 <p align="center">
-  <img alt="Selex Options Pop-up tab showing dimensions, zoom, auto-scroll offset, dismissal toggles, and Show Live Preview button" src="docs/images/options-popup.png" width="540">
+  <img alt="Selex Options Pop-up tab beside the Live Preview card showing real-time size, zoom, and scroll offset tuning" src="docs/images/live-preview.png" width="880">
 </p>
+
+Click **Show Live Preview** again (or close Options) to dismiss the preview card.
+Changing **Width**, **Height**, **Zoom**, **Auto-scroll**, or **Scroll offset**
+updates the open preview in place with a short debounce; switching provider or
+language reloads the sample text automatically.
 
 The auto-scroll script is strictly **non-destructive**: it calls `scrollIntoView()`
 on the answer area and applies your optional pixel offset, leaving site branding,
@@ -131,6 +136,7 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 | Keep pop-up open / open in browser | **`Pin`** and **`↗`** in the pop-up header |
 | Open Options | Click **`⚙`** in the pop-up header, double-click the tray icon, or run **Selex** again |
 | Quick-switch provider / pause | Right-click the tray icon |
+| Open source repo / version | Click **GitHub** (bottom-left of Options, beside `v0.1.0`) |
 
 **Privacy:** When you press the hotkey with text selected, that text is opened
 directly in the official translation site you chose inside your local WebView2
