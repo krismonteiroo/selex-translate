@@ -14,7 +14,7 @@
     <AssemblyName>Selex</AssemblyName>
     <RootNamespace>Selex.App</RootNamespace>
     <Product>Selex Translate</Product>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Description>Lightweight Windows system-tray selection translator powered by WebView2.</Description>
   </PropertyGroup>
 

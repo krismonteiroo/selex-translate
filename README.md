@@ -136,7 +136,14 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 | Keep pop-up open / open in browser | **`Pin`** and **`↗`** in the pop-up header |
 | Open Options | Click **`⚙`** in the pop-up header, double-click the tray icon, or run **Selex** again |
 | Quick-switch provider / pause | Right-click the tray icon |
-| Open source repo / version | Click **GitHub** (bottom-left of Options, beside `v0.1.0`) |
+| Open source repo / version | Click **GitHub** (bottom-left of Options, beside `v0.1.1`) |
+
+Right-click the **Selex** icon in the Windows system tray (`^`) for quick access without
+opening Options:
+
+<p align="center">
+  <img alt="Selex Translate system-tray menu showing Translate Selection, Provider submenu, Pause Hotkey, Options, Exit, and active vs paused icon states" src="docs/images/tray-menu.png" width="700">
+</p>
 
 **Privacy:** When you press the hotkey with text selected, that text is opened
 directly in the official translation site you chose inside your local WebView2
@@ -173,7 +180,7 @@ dotnet test Selex.sln -c Release --no-build --no-restore
 
 ## Status
 
-Version **0.1.0** — honest caveats:
+Version **0.1.1** — honest caveats:
 
 - **Windows 10/11 only** by design: global selection capture, cursor coordinates, and
   WebView2 integration are OS-specific and verified on real Windows hardware.
